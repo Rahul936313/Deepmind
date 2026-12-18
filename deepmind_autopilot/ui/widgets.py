@@ -75,7 +75,7 @@ def textbox(master, height: int = 180) -> ctk.CTkTextbox:
     )
 
 
-def entry(master, placeholder: str = "") -> ctk.CTkEntry:
+def entry(master, placeholder: str = "", *, password: bool = False) -> ctk.CTkEntry:
     return ctk.CTkEntry(
         master,
         placeholder_text=placeholder,
@@ -84,6 +84,7 @@ def entry(master, placeholder: str = "") -> ctk.CTkEntry:
         text_color=TEXT,
         border_color=BORDER,
         height=36,
+        show="*" if password else "",
     )
 
 

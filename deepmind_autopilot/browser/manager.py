@@ -9,7 +9,7 @@ from pathlib import Path
 from deepmind_autopilot.browser.parse import NavControl, PageSnapshot
 from deepmind_autopilot.browser.session import PlaywrightSession
 from deepmind_autopilot.utils.config import Settings
-from deepmind_autopilot.utils.errors import BrowserError, SessionInterrupted
+from deepmind_autopilot.utils.errors import BrowserError, LoginRequired, SessionInterrupted
 
 
 class BrowserManager:
@@ -80,6 +80,8 @@ class BrowserManager:
             if isinstance(payload, SessionInterrupted):
                 self.connected = False
                 self.detail = str(payload)
+            elif isinstance(payload, LoginRequired):
+                self.detail = "Sign-in required"
             raise payload
         return payload
 
@@ -116,6 +118,8 @@ class BrowserManager:
                 if isinstance(exc, SessionInterrupted):
                     self.connected = False
                     self.detail = str(exc)
+                elif isinstance(exc, LoginRequired):
+                    self.detail = "Sign-in required"
                 if command == "connect":
                     self.connected = False
                     self.detail = str(exc)

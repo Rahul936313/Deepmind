@@ -1,15 +1,11 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal
 cd /d "%~dp0"
-
 if not exist ".autopilot.pid" (
     echo DeepMind Autopilot is not running.
     exit /b 0
 )
-
-set /p PID=<".autopilot.pid"
-echo Stopping process !PID!...
-taskkill /PID !PID! /T /F >nul 2>&1
-del ".autopilot.pid" >nul 2>&1
-echo Stopped.
-endlocal
+set /p pid=<".autopilot.pid"
+taskkill /PID %pid% /F >nul 2>nul
+del ".autopilot.pid" >nul 2>nul
+echo DeepMind Autopilot stopped.

@@ -1,93 +1,66 @@
-"""Reading summaries. The learner still performs required clicks."""
+"""Reading assistant page."""
 
 from __future__ import annotations
 
 import customtkinter as ctk
 
-from deepmind_autopilot.agents.reading import ReadingResult
-from deepmind_autopilot.ui.theme import MUTED, TEXT
-from deepmind_autopilot.ui.widgets import primary, secondary, set_text, subtitle, textbox, title
-from deepmind_autopilot.utils.errors import AutopilotError
+from deepmind_autopilot.browser.parse import PageSnapshot
+from deepmind_autopilot.ui.widgets import card, primary, secondary, set_text, subtitle, textbox, title
 
 
 class ReadingPage(ctk.CTkFrame):
     def __init__(self, master, app) -> None:
         super().__init__(master, fg_color="transparent")
         self.app = app
-        self.result: ReadingResult | None = None
+        self.snapshot: PageSnapshot | None = None
         self.grid_columnconfigure(0, weight=1)
+        title(self, "Reading Assistant").grid(row=0, column=0, sticky="w", padx=10, pady=(10, 0))
+        subtitle(self, "Summaries are generated from extracted text. Completion is never assumed.").grid(
+            row=1, column=0, sticky="w", padx=10, pady=(4, 10)
+        )
+        actions = card(self)
+        actions.grid(row=2, column=0, sticky="ew", padx=10, pady=6)
+        secondary(actions, "Capture current page", self._capture).pack(side="left", padx=12, pady=12)
+        secondary(actions, "Use pasted text", self._paste).pack(side="left", pady=12)
+        primary(actions, "Summarize", self._summarize).pack(side="right", padx=12, pady=12)
+        body = card(self)
+        body.grid(row=3, column=0, sticky="nsew", padx=10, pady=6)
         self.grid_rowconfigure(3, weight=1)
+        self.input = textbox(body, height=140)
+        self.input.pack(fill="x", padx=12, pady=(12, 6))
+        self.output = textbox(body, height=300)
+        self.output.pack(fill="both", expand=True, padx=12, pady=(6, 12))
 
-        title(self, "Reading Assistant").grid(row=0, column=0, sticky="w", padx=8, pady=(8, 0))
-        subtitle(
-            self,
-            "Summaries, definitions, and revision notes come from the captured page. "
-            "Completion is recorded only when the page itself shows a completion marker.",
-        ).grid(row=1, column=0, sticky="ew", padx=8, pady=(4, 8))
+    def _capture(self) -> None:
+        self.app.run_async(self.app.controller.capture, self._set_snapshot)
 
-        actions = ctk.CTkFrame(self, fg_color="transparent")
-        actions.grid(row=2, column=0, sticky="w", padx=8, pady=(0, 8))
-        primary(actions, "Summarize captured page", self._summarize).pack(side="left", padx=(0, 8))
-        secondary(actions, "Verify recorded progress", self._verify).pack(side="left")
+    def _paste(self) -> None:
+        text = self.input.get("1.0", "end").strip()
+        self.app.run_async(
+            lambda: self.app.controller.interpret("", text),
+            self._set_snapshot,
+        )
 
-        self.output = textbox(self, height=420)
-        self.output.grid(row=3, column=0, sticky="nsew", padx=12, pady=(0, 12))
-        self.status = ctk.CTkLabel(self, text="", text_color=MUTED, anchor="w")
-        self.status.grid(row=4, column=0, sticky="w", padx=12, pady=(0, 8))
-
-    def on_show(self) -> None:
-        if self.result is None and self.app.snapshot is not None:
-            self.status.configure(
-                text=f"Captured: {self.app.snapshot.kind} · {self.app.snapshot.title}",
-                text_color=TEXT,
-            )
+    def _set_snapshot(self, snapshot: PageSnapshot) -> None:
+        self.snapshot = snapshot
+        set_text(self.input, snapshot.visible_text)
 
     def _summarize(self) -> None:
-        snapshot = self.app.snapshot
+        snapshot = self.snapshot
         if snapshot is None:
-            self.app.report(AutopilotError("Capture or paste a page on the Browser page first"))
-            return
-        self.app.run_async(lambda: self.app.controller.reading.summarize(snapshot), self._show)
+            snapshot = self.app.controller.interpret("", self.input.get("1.0", "end").strip())
+            self.snapshot = snapshot
+        self.app.run_async(
+            lambda: self.app.controller.reading.summarize(snapshot),
+            self._show,
+        )
 
-    def _show(self, result: ReadingResult) -> None:
-        self.result = result
-        lines = [
-            f"Activity #{result.activity_id} · {result.state}",
-            "",
-            result.summary or "(no summary)",
-            "",
-            "Definitions",
-        ]
-        if result.definitions:
-            lines.extend(f"- {term}: {definition}" for term, definition in result.definitions)
-        else:
-            lines.append("- none extracted")
-        lines.extend(["", "Revision notes"])
-        lines.extend(f"- {note}" for note in result.revision_notes or ("none",))
-        lines.extend(["", "Still yours to do"])
-        lines.extend(f"- {item}" for item in result.checkpoints or ("Continue the activity in the browser.",))
-        set_text(self.output, "\n".join(lines))
-        self.status.configure(text="Review the notes, then continue the activity yourself.", text_color=TEXT)
-
-    def _verify(self) -> None:
-        if self.result is None or self.app.snapshot is None:
-            self.app.report(AutopilotError("Summarize the activity, then capture its page again before verifying"))
-            return
-        activity_id = self.result.activity_id
-        evidence = self.app.snapshot.progress
-
-        def action():
-            activity = self.app.controller.db.get_activity(activity_id)
-            snapshot = self.app.snapshot
-            if activity.url and snapshot is not None and snapshot.url and activity.url != snapshot.url:
-                raise AutopilotError("The captured page does not match this reading activity")
-            return self.app.controller.reading.verify(activity_id, evidence)
-
-        def done(activity) -> None:
-            reason = evidence.reason
-            if activity.state == "completed":
-                self.status.configure(text=f"Verified complete. {reason}", text_color=TEXT)
-            else:
-                self.status.configure(text=f"Still {activity.state}. {reason}", text_color=MUTED)
-
-        self.app.call(action, done)
+    def _show(self, result) -> None:
+        definitions = "\n".join(f"- {term}: {definition}" for term, definition in result.definitions)
+        notes = "\n".join(f"- {note}" for note in result.revision_notes)
+        checkpoints = "\n".join(f"- {item}" for item in result.checkpoints)
+        set_text(
+            self.output,
+            f"{result.summary}\n\nDefinitions\n{definitions}\n\nRevision notes\n{notes}\n\n"
+            f"Your next actions\n{checkpoints}",
+        )

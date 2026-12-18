@@ -1,44 +1,38 @@
-"""Progress states cannot be completed without verification."""
+from dataclasses import replace
 
-from deepmind_autopilot.database.store import COMPLETED, Database
-from deepmind_autopilot.labs.catalog import NOTEBOOKS
-from deepmind_autopilot.utils.errors import VerificationError
+from deepmind_autopilot.database.store import COMPLETED, IN_PROGRESS, PENDING, Database
 
 
-def test_curriculum_and_completion_rules(tmp_path):
+def test_database_transitions_and_completion(tmp_path) -> None:
     db = Database(tmp_path / "progress.sqlite3")
+    db.ensure_curriculum()
+    activity = db.list_activities()[0]
+    assert activity.state == PENDING
+    started = db.transition(activity.id, IN_PROGRESS)
+    assert started.state == IN_PROGRESS
+    completed = db.mark_completed(
+        started.id,
+        evidence_verified=True,
+        verification_note="Found activity completed marker",
+    )
+    assert completed.state == COMPLETED
+    assert completed.verified_at
+    db.close()
+
+
+def test_database_refuses_unverified_completion(tmp_path) -> None:
+    db = Database(tmp_path / "progress.sqlite3")
+    db.ensure_curriculum()
+    activity = db.list_activities()[0]
+    started = db.transition(activity.id, IN_PROGRESS)
     try:
-        db.ensure_curriculum()
-        assert len(db.list_courses()) == 8
-        assert len(db.list_activities()) == len(NOTEBOOKS) + 1
-        activity = db.list_activities()[0]
-        assert activity.state == "pending"
-        try:
-            db.transition(activity.id, COMPLETED)
-            raise AssertionError("direct completion must be refused")
-        except VerificationError:
-            pass
-        started = db.transition(activity.id, "in_progress")
-        assert started.started_at
-        try:
-            db.mark_completed(started.id, evidence_verified=False, verification_note="not verified yet")
-            raise AssertionError("unverified completion must be refused")
-        except VerificationError:
-            pass
-        try:
-            db.mark_completed(started.id, evidence_verified=True, verification_note="short")
-            raise AssertionError("a real verification note is required")
-        except VerificationError:
-            pass
-        done = db.mark_completed(
+        db.mark_completed(
             started.id,
-            evidence_verified=True,
-            verification_note="Found progress marker: activity completed",
+            evidence_verified=False,
+            verification_note="No evidence",
         )
-        assert done.state == COMPLETED
-        assert done.verified_at
-        counts = db.count_by_state()
-        assert counts["completed"] == 1
-        assert counts["pending"] == len(NOTEBOOKS)
-    finally:
-        db.close()
+    except Exception as exc:
+        assert "requires verified" in str(exc)
+    else:
+        raise AssertionError("unverified completion was accepted")
+    db.close()

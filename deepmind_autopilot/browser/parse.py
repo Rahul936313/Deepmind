@@ -361,7 +361,10 @@ def _selector(button: dict) -> str:
 
 def _looks_like_login(text: str) -> bool:
     sample = text[:1500].lower()
-    return any(phrase in sample for phrase in _LOGIN_PHRASES) and "password" in sample
+    return any(phrase in sample for phrase in _LOGIN_PHRASES) and any(
+        token in sample
+        for token in ("password", "email", "phone", "google account", "account")
+    )
 
 
 def _looks_like_assessment(text: str, html: str) -> bool:

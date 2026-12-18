@@ -53,6 +53,8 @@ class DashboardPage(ctk.CTkFrame):
         self.activity.pack(anchor="w", padx=16, pady=(14, 4))
         self.run_label = ctk.CTkLabel(info, text="Run: idle", text_color=MUTED, anchor="w")
         self.run_label.pack(anchor="w", padx=16, pady=(0, 8))
+        self.error_label = ctk.CTkLabel(info, text="", text_color=DANGER, anchor="w", wraplength=850)
+        self.error_label.pack(anchor="w", padx=16, pady=(0, 8))
         actions = ctk.CTkFrame(info, fg_color="transparent")
         actions.pack(anchor="w", padx=16, pady=(0, 14))
         secondary(actions, "Open course path", self._open_path).pack(side="left", padx=(0, 8))
@@ -68,6 +70,7 @@ class DashboardPage(ctk.CTkFrame):
         status = self.app.controller.status()
         self.activity.configure(text=f"Current activity: {status.current_activity}")
         self.run_label.configure(text=f"Run: {status.run_state}    Gemini: {status.gemini_model}")
+        self.error_label.configure(text=status.last_error)
 
     def _run(self, action) -> None:
         self.app.call(action, lambda _state: self.refresh_live())
