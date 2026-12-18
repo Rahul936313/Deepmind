@@ -32,7 +32,9 @@ class LogBus:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self._logger = logging.getLogger("deepmind_autopilot")
         self._logger.setLevel(logging.INFO)
-        self._logger.handlers.clear()
+        for handler in list(self._logger.handlers):
+            handler.close()
+            self._logger.removeHandler(handler)
         handler = logging.FileHandler(log_path, encoding="utf-8")
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         self._logger.addHandler(handler)

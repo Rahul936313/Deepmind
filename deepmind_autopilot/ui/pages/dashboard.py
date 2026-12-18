@@ -23,10 +23,10 @@ class DashboardPage(ctk.CTkFrame):
 
         controls = ctk.CTkFrame(self, fg_color="transparent")
         controls.grid(row=2, column=0, sticky="w", padx=8, pady=(0, 12))
-        primary(controls, "Start", lambda: self.app.controller.start()).pack(side="left", padx=(0, 8))
-        secondary(controls, "Pause", lambda: self.app.controller.pause()).pack(side="left", padx=(0, 8))
-        secondary(controls, "Resume", lambda: self.app.controller.resume()).pack(side="left", padx=(0, 8))
-        secondary(controls, "Stop", lambda: self.app.controller.stop()).pack(side="left")
+        primary(controls, "Start", lambda: self._run(self.app.controller.start)).pack(side="left", padx=(0, 8))
+        secondary(controls, "Pause", lambda: self._run(self.app.controller.pause)).pack(side="left", padx=(0, 8))
+        secondary(controls, "Resume", lambda: self._run(self.app.controller.resume)).pack(side="left", padx=(0, 8))
+        secondary(controls, "Stop", lambda: self._run(self.app.controller.stop)).pack(side="left")
 
         self.cards = ctk.CTkFrame(self, fg_color="transparent")
         self.cards.grid(row=3, column=0, sticky="ew", padx=8)
@@ -56,7 +56,7 @@ class DashboardPage(ctk.CTkFrame):
         actions = ctk.CTkFrame(info, fg_color="transparent")
         actions.pack(anchor="w", padx=16, pady=(0, 14))
         secondary(actions, "Open course path", self._open_path).pack(side="left", padx=(0, 8))
-        secondary(actions, "Dismiss error", self.app.controller.clear_error).pack(side="left")
+        secondary(actions, "Dismiss error", self._dismiss).pack(side="left")
 
     def on_show(self) -> None:
         self.refresh_live()
@@ -68,6 +68,13 @@ class DashboardPage(ctk.CTkFrame):
         status = self.app.controller.status()
         self.activity.configure(text=f"Current activity: {status.current_activity}")
         self.run_label.configure(text=f"Run: {status.run_state}    Gemini: {status.gemini_model}")
+
+    def _run(self, action) -> None:
+        self.app.call(action, lambda _state: self.refresh_live())
+
+    def _dismiss(self) -> None:
+        self.app.controller.clear_error()
+        self.app.refresh_chrome()
 
     def _open_path(self) -> None:
         self.app.run_async(self.app.controller.open_course_path, lambda _snapshot: self.refresh_live())

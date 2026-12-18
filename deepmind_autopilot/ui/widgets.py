@@ -15,8 +15,16 @@ def title(master, text: str) -> ctk.CTkLabel:
     return ctk.CTkLabel(master, text=text, font=("Segoe UI", 26, "bold"), text_color=TEXT, anchor="w")
 
 
-def subtitle(master, text: str) -> ctk.CTkLabel:
-    return ctk.CTkLabel(master, text=text, font=FONT, text_color=MUTED, anchor="w", justify="left")
+def subtitle(master, text: str, wraplength: int = 820) -> ctk.CTkLabel:
+    return ctk.CTkLabel(
+        master,
+        text=text,
+        font=FONT,
+        text_color=MUTED,
+        anchor="w",
+        justify="left",
+        wraplength=wraplength,
+    )
 
 
 def section(master, text: str) -> ctk.CTkLabel:

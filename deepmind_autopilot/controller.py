@@ -11,8 +11,8 @@ from deepmind_autopilot.agents.reading import ReadingAgent
 from deepmind_autopilot.ai.gemini import GeminiClient
 from deepmind_autopilot.ai.prompts import READING_SYSTEM
 from deepmind_autopilot.browser.manager import BrowserManager
-from deepmind_autopilot.browser.parse import PageSnapshot, interpret_input
-from deepmind_autopilot.database.store import Database
+from deepmind_autopilot.browser.parse import PageSnapshot, ProgressEvidence, interpret_input
+from deepmind_autopilot.database.store import Activity, Database
 from deepmind_autopilot.labs.catalog import SKILLS_PATH_URL
 from deepmind_autopilot.utils.config import Settings, apply_overrides, settings_from_env, write_env_value
 from deepmind_autopilot.utils.control import RunControl
@@ -115,6 +115,11 @@ class Controller:
     def open_course_path(self) -> PageSnapshot:
         return self.open_url(SKILLS_PATH_URL)
 
+    def activate(self, control, *, user_confirmed: bool) -> PageSnapshot:
+        snapshot = self.browser.activate(control, user_confirmed=user_confirmed)
+        self._remember(snapshot)
+        return snapshot
+
     def interpret(self, raw: str, url: str = "") -> PageSnapshot:
         snapshot = interpret_input(url, raw)
         self._remember(snapshot)
@@ -160,12 +165,23 @@ class Controller:
         self.log.add("INFO", "settings", f"Saved preferences. Model: {refreshed.gemini_model}")
         return refreshed
 
+    def verify_activity(self, activity_id: int, evidence: ProgressEvidence) -> Activity:
+        activity = self.db.get_activity(activity_id)
+        if activity.kind == "mcq":
+            return self.mcq.verify(activity_id, evidence)
+        if activity.kind == "lab":
+            return self.lab.verify(activity_id, evidence)
+        return self.reading.verify(activity_id, evidence)
+
     def shutdown(self) -> None:
         self.control.stop()
         try:
             self.browser.shutdown()
         except Exception as exc:
             self.log.add("ERROR", "browser", f"Shutdown issue: {exc}")
+        for handler in list(self.log._logger.handlers):
+            handler.close()
+            self.log._logger.removeHandler(handler)
         self.db.close()
 
     def _remember(self, snapshot: PageSnapshot) -> None:
